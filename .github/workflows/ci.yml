@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar backend y compilar frontend
+        run: |
+          docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "$PWD":/app -w /app node:20-alpine sh -c "npm ci && node --check server.js"
+          docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -e npm_config_cache=/tmp/.npm -v "$PWD/front/react-jwt-auth":/app -w /app node:16-alpine sh -c "npm install --legacy-peer-deps && npm run build"
+
+  build:
+    runs-on: self-hosted
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imágenes
+        run: docker compose -p crudapp build
+
+  deploy:
+    runs-on: self-hosted
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Desplegar
+        run: docker compose -p crudapp up -d --remove-orphans
